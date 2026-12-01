@@ -1,0 +1,75 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [deploy, rollback, backup, restore]
+        default: deploy
+        description: Operation to run on the demo host
+      backup_key:
+        description: 'For restore: backups/YYYYMMDDTHHMMSSZ.dump'
+        required: false
+      confirm_restore:
+        description: 'For restore: type REPLACE-DATABASE'
+        required: false
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: launchops-cloud
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+      ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+      OPERATION: ${{ inputs.operation }}
+      BACKUP_KEY: ${{ inputs.backup_key }}
+      CONFIRM_RESTORE: ${{ inputs.confirm_restore }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check cloud configuration
+        run: |
+          test -n "$AWS_REGION" && test -n "$INSTANCE_ID" && test -n "$ARTIFACT_BUCKET" && test -n "$ECR_REPOSITORY"
+      - name: Run application checks before any cloud operation
+        run: |
+          pip install -r requirements-dev.txt
+          ruff check .
+          pytest -q
+          python scripts/validate_config.py
+      - name: Verify containers with PostgreSQL before deployment
+        if: inputs.operation == 'deploy'
+        run: |
+          python scripts/init_env.py
+          docker compose up --build -d --wait --wait-timeout 180
+          python scripts/smoke.py
+      - name: Clean up verification containers
+        if: always() && inputs.operation == 'deploy'
+        run: docker compose down -v
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Build, scan, and publish immutable image
+        if: inputs.operation == 'deploy'
+        run: |
+          registry="${ECR_REPOSITORY%%/*}"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          docker build -t "$ECR_REPOSITORY:$GITHUB_SHA" .
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.61.1 image --exit-code 1 --severity CRITICAL --ignore-unfixed "$ECR_REPOSITORY:$GITHUB_SHA"
+          if ! aws ecr describe-images --repository-name launchops --image-ids imageTag="$GITHUB_SHA" >/dev/null 2>&1; then
+            docker push "$ECR_REPOSITORY:$GITHUB_SHA"
+          fi
+          tar -czf release.tar.gz compose.yaml nginx ansible scripts
+          aws s3 cp release.tar.gz "s3://$ARTIFACT_BUCKET/releases/$GITHUB_SHA.tar.gz" --sse AES256
+      - name: Execute operation and wait for its result
+        run: APP_IMAGE="$ECR_REPOSITORY:$GITHUB_SHA" python scripts/cloud_release.py "$OPERATION"

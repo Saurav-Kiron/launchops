@@ -1,0 +1,58 @@
+---
+- name: Configure the LaunchOps host
+  hosts: all
+  become: true
+  vars:
+    compose_version: v2.32.4
+  tasks:
+    - name: Start Docker
+      ansible.builtin.systemd:
+        name: docker
+        enabled: true
+        state: started
+    - name: Create Docker CLI plugin directory
+      ansible.builtin.file:
+        path: /usr/local/lib/docker/cli-plugins
+        state: directory
+        mode: '0755'
+    - name: Install the versioned Compose plugin
+      ansible.builtin.get_url:
+        url: "https://github.com/docker/compose/releases/download/{{ compose_version }}/docker-compose-linux-x86_64"
+        dest: /usr/local/lib/docker/cli-plugins/docker-compose
+        mode: '0755'
+        checksum: "sha256:https://github.com/docker/compose/releases/download/{{ compose_version }}/docker-compose-linux-x86_64.sha256"
+    - name: Generate credentials once
+      ansible.builtin.command: python3 scripts/init_env.py
+      args:
+        chdir: /opt/launchops
+        creates: /opt/launchops/.env
+    - name: Set cloud runtime values
+      ansible.builtin.lineinfile:
+        path: /opt/launchops/.env
+        regexp: "^{{ item.key }}="
+        line: "{{ item.key }}={{ item.value }}"
+        mode: '0600'
+      loop:
+        - {key: BIND_ADDRESS, value: '0.0.0.0'}
+        - {key: HTTP_PORT, value: '80'}
+        - {key: AWS_REGION, value: "{{ lookup('file', '/etc/launchops-region') }}"}
+        - {key: BACKUP_BUCKET, value: "{{ lookup('file', '/etc/launchops-bucket') }}"}
+    - name: Install daily backup schedule
+      ansible.builtin.copy:
+        dest: /etc/cron.d/launchops-backup
+        mode: '0644'
+        content: "17 2 * * * root /bin/bash /opt/launchops/scripts/backup.sh >> /var/log/launchops-backup.log 2>&1\n"
+    - name: Install health reporting script
+      ansible.builtin.copy:
+        dest: /usr/local/bin/launchops-health
+        mode: '0755'
+        content: |
+          #!/bin/bash
+          value=0
+          curl -fsS --max-time 5 http://127.0.0.1/health/ready > /dev/null && value=1
+          /usr/bin/aws cloudwatch put-metric-data --namespace LaunchOps --metric-name Ready --value "$value" --unit Count --region "$(cat /etc/launchops-region)"
+    - name: Install health metric schedule
+      ansible.builtin.copy:
+        dest: /etc/cron.d/launchops-health
+        mode: '0644'
+        content: "* * * * * root /usr/local/bin/launchops-health >> /var/log/launchops-health.log 2>&1\n"
