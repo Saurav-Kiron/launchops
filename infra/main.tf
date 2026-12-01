@@ -35,7 +35,7 @@ resource "aws_security_group" "web" {
   name   = "launchops-web"
   vpc_id = aws_vpc.main.id
   ingress {
-    description = "HTTP from the learner only"
+    description = "HTTP from the authorized client network"
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"

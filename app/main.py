@@ -1,4 +1,4 @@
-"""Small authenticated application used to learn delivery and operations."""
+"""Authenticated application tracker with persistence and health endpoints."""
 
 import logging
 import os

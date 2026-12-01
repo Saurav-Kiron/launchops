@@ -22,11 +22,11 @@ The [initial GitHub CI run](https://github.com/Saurav-Kiron/launchops/actions/ru
 - `terraform`: passed formatting, provider initialization, and provider-aware validation on Linux.
 - `container`: built the image, started PostgreSQL/API/Nginx with health checks, passed authenticated real-HTTP create/read/update/delete smoke tests, and passed the configured Trivy gate.
 
-After that run, GitHub Actions were updated to maintained release versions to remove a Node runtime deprecation annotation. The repository's Actions page shows the check result for subsequent commits.
+The [subsequent CI run](https://github.com/Saurav-Kiron/launchops/actions/runs/46633750496) also passed all three jobs after updating GitHub Actions to maintained release versions. The repository's Actions page shows the check result for subsequent commits.
 
 ## Cloud operation boundary
 
-No AWS account credentials or configured environment were provided for a live deployment. No cloud infrastructure was provisioned during repository authoring. The following remain to be demonstrated in the learner's AWS account:
+Cloud deployment acceptance is pending. No live AWS environment was provisioned as part of this verification. The following require validation in the target AWS account:
 
 - Terraform plan/apply against the intended account.
 - EC2 bootstrap, Ansible run, OIDC trust, IAM permissions, and SSM connectivity.
@@ -36,4 +36,4 @@ No AWS account credentials or configured environment were provided for a live de
 - CloudWatch metric/alarm and confirmed SNS delivery.
 - Cleanup through Terraform and billing verification.
 
-Docker, AWS CLI, and a container engine were not installed on the authoring computer. Container integration was successfully exercised on GitHub's Ubuntu runner. Static validation and container integration cannot prove live AWS behavior.
+Container integration was successfully exercised on GitHub's Ubuntu runner. Static validation and container integration cannot prove live AWS behavior.
