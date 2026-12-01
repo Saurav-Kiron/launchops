@@ -694,7 +694,7 @@ These do not make it production-ready:
 - Rollback covers application images, not an entire release configuration.
 - Terraform state is local. Changes to AMI/user data may replace the instance and delete its root-volume data; review replacement plans and back up first.
 - Direct Python dependencies are pinned; transitive dependencies may resolve differently unless using a full lock. Container base-image family tags can also move.
-- GitHub actions use major-version tags rather than immutable action commit SHAs. Pin verified SHAs and review update automation for stronger supply-chain controls.
+- GitHub actions use explicit release-version tags rather than immutable action commit SHAs. Pin verified SHAs and review update automation for stronger supply-chain controls.
 - Host bootstrap and package downloads depend on external repositories and internet connectivity.
 - SSM command permission is effectively powerful host access. Protect repository writers and the main branch.
 - ECR's immutable tags prevent overwriting a tag, but authorized administrators can delete images. Preserve images you need for recovery.

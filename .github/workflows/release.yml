@@ -33,8 +33,8 @@ jobs:
       BACKUP_KEY: ${{ inputs.backup_key }}
       CONFIRM_RESTORE: ${{ inputs.confirm_restore }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.12'
       - name: Check cloud configuration
@@ -55,7 +55,7 @@ jobs:
       - name: Clean up verification containers
         if: always() && inputs.operation == 'deploy'
         run: docker compose down -v
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
